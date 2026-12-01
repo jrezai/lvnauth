@@ -4116,9 +4116,9 @@ class FileManager:
             elif selected_tab_index == 2:
                 return Passer.editor.treeview_objects
             elif selected_tab_index == 3:
-                return Passer.editor.treeview_font_sprites
-            elif selected_tab_index == 4:
                 return Passer.editor.treeview_dialog_rectangle
+            elif selected_tab_index == 4:
+                return Passer.editor.treeview_font_sprites
 
         elif section == SectionChosen.AUDIO:
             if selected_tab_index == 0:
@@ -4171,9 +4171,9 @@ class FileManager:
             elif selected_tab_index == 2:
                 return_dict = ProjectSnapshot.object_images
             elif selected_tab_index == 3:
-                return_dict = ProjectSnapshot.font_sprites
-            elif selected_tab_index == 4:
                 return_dict = ProjectSnapshot.dialog_images
+            elif selected_tab_index == 4:
+                return_dict = ProjectSnapshot.font_sprites
 
         elif section == SectionChosen.AUDIO:
             if selected_tab_index == 0:
@@ -4224,12 +4224,13 @@ class FileManager:
                 )
             elif selected_tab_index == 3:
                 save_path = (
-                    ProjectSnapshot.project_path / SubPaths.FONT_SPRITE_FOLDER.value
+                    ProjectSnapshot.project_path / SubPaths.DIALOG_IMAGE_FOLDER.value
                 )
             elif selected_tab_index == 4:
                 save_path = (
-                    ProjectSnapshot.project_path / SubPaths.DIALOG_IMAGE_FOLDER.value
+                    ProjectSnapshot.project_path / SubPaths.FONT_SPRITE_FOLDER.value
                 )
+
 
         elif section == SectionChosen.AUDIO:
             if selected_tab_index == 0:
