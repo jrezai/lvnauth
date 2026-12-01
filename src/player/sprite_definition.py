@@ -507,6 +507,10 @@ class SpriteObject:
 
         Return: None
         """
+
+        # Initialize
+        self.move_properties.move_elapsed_time = 0
+
         self.is_moving = True
 
         # Record where the image (surface) currently is so we can use
@@ -522,6 +526,10 @@ class SpriteObject:
 
         Return: None
         """
+
+        # Reset so it's ready for any future movement animations.
+        self.move_properties.move_elapsed_time = 0
+
         self.is_moving = False
 
         # Now that the movement animation has stopped, we no longer need
@@ -2179,7 +2187,7 @@ class SpriteObject:
 
         # Calculate the exact current (x, y) center position of the moving
         # by using linear interpolation modified by an easing factor
-        self.calculated_center_x = (
+        self.move_properties.calculated_center_x = (
             self.move_properties.move_start_center_x
             + (
                 self.move_properties.move_target_center_x
@@ -2187,7 +2195,7 @@ class SpriteObject:
             )
             * eased_t
         )
-        self.calculated_center_y = (
+        self.move_properties.calculated_center_y = (
             self.move_properties.move_start_center_y
             + (
                 self.move_properties.move_target_center_y
@@ -2197,8 +2205,8 @@ class SpriteObject:
         )
 
         # Directly set the rect center (bypasses half_width/half_height math)
-        self.rect.centerx = int(round(self.calculated_center_x))
-        self.rect.centery = int(round(self.calculated_center_y))
+        self.rect.centerx = int(round(self.move_properties.calculated_center_x))
+        self.rect.centery = int(round(self.move_properties.calculated_center_y))
 
         # Check if the movement is complete (1.0 is the end of the movement)
         if t >= 1.0:
