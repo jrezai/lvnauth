@@ -5354,7 +5354,10 @@ class StoryReader:
                     return
 
         # Play the sequence animation.
-        self.sequence_groups.play(
+        # The main reader has access to sequence_groups (dict). Background
+        # readers don't have access to it, which is why we call
+        # get_main_story_reader() below.
+        self.get_main_story_reader().sequence_groups.play(
             sequence_name=sequence.sequence_name, play_number_of_times=number_of_times
         )
 
@@ -5426,7 +5429,11 @@ class StoryReader:
             if not sprite_names or len(sprite_names) <= 1:
                 return
 
-            self.sequence_groups.create_sequence(
+            # Sequence groups only exist in the main reader, not in a
+            # reusable background reader. So if the sequence-create command
+            # is being requested via a background reader, make sure we call
+            # the sequence method that's in the main reader.
+            self.get_main_story_reader().sequence_groups.create_sequence(
                 sequence_name=sequence.sequence_name,
                 sprite_type=sequence.sprite_type,
                 image_names=sprite_names,
@@ -5455,8 +5462,12 @@ class StoryReader:
             return
 
         # Make sure the sequence actually exists.
+        # The main reader has teh sequence_groups dictionary, because
+        # background readers don't have direct access to this dictionary.
         sequence: sequence_handler.SequenceHandler
-        sequence = self.sequence_groups.sequences.get(sequence_change.sequence_name)
+        sequence = self.get_main_story_reader().sequence_groups.sequences.get(
+            sequence_change.sequence_name
+        )
 
         # The sequence doesn't exist? return
         if not sequence:
