@@ -9824,7 +9824,7 @@ class SequenceCreateFrame:
         self.entry_sequence_name.configure(max_length=100)
 
         self.entry_sprite_names = builder.get_object("entry_sprite_names")
-        self.entry_sprite_names.configure(max_length=5000)
+        self.entry_sprite_names.configure(max_length=20000)
 
         self.v_sequence_name: tk.StringVar
         self.v_sequence_name = builder.get_variable("v_sequence_name")
@@ -9840,7 +9840,7 @@ class SequenceCreateFrame:
 
         # Set default values
         self.v_sprite_type.set("character")
-        self.v_delay.set(0.5)
+        self.v_delay.set(0.042)
 
 
 class SequenceCreateFrameWizard(WizardListing):
@@ -9958,12 +9958,17 @@ class SequenceCreateFrameWizard(WizardListing):
 
         list_sprite_names = sprite_names.split(",")
         if len(list_sprite_names) == 1:
-            messagebox.showerror(
-                parent=self.frame_content.winfo_toplevel(),
-                title="Need more sprites",
-                message="One sprite name is not enough. An animation needs two or more sprites.",
-            )
-            return
+            # Allow for <sequence_change_delay> to specify one or more sprites.
+            # For example, the user may want to change the delay of just one
+            # sprite, which is fine.
+            if self.command_name != "sequence_change_delay":
+                messagebox.showerror(
+                    parent=self.frame_content.winfo_toplevel(),
+                    title="Need more sprites",
+                    message="One sprite name is not enough. An animation needs two or more sprites.",
+                )
+                return
+
         else:
             # Remove excess spacing from each sprite name.
             # Example: theo 1,     theo 2, theo 3 becomes theo 1, theo 2, theo3
