@@ -3062,16 +3062,13 @@ class StoryReader:
     def _sprite_scale_start(self, sprite_type: file_reader.ContentType, arguments):
         """
         Set the flag for the sprite object
-        to indicate that fading animations should start or stop.
+        to indicate that scaling animations should start.
 
         Arguments:
          - sprite_type: so we can know which dictionary to get the sprite from.
 
-         - arguments: a str with the arguments to start a fade, such as
-         the sprite alias, fade speed, fade stop at.
-
-         - start_or_stop: whether we should start the animation
-        or stop the animation.
+         - arguments: a str with the arguments to start scaling, such as
+         the sprite alias, scale duration (seconds), scale stop at.
 
         Return: None
         """
@@ -3093,41 +3090,16 @@ class StoryReader:
         if not sprite:
             return
 
+        # Clamp negative durations to 0 (instant scale).
+        if scale_start.scale_duration < 0:
+            scale_start = scale_start._replace(scale_duration=0.0)
+
         # Initialize the ScaleCurrentValue object, we need to have
         # it for the animation to work.
         if sprite.scale_current_value is None:
             sprite.scale_current_value = cc.ScaleCurrentValue(
-                sprite_name=sprite.general_alias, scale_current_value=0
+                sprite_name=sprite.general_alias, scale_current_value=1.0
             )
-
-        """
-        Set the scale speed of a sprite.
-        Example: 0.0602  (2 means twice as big)
-        A positive value will scale up the sprite. A negative value (such as -0.0602)
-        will scale down a sprite.
-        """
-
-        """
-        Convert the user-provided convenient value speed (1 to 100000)
-        from scale_speed.scale_speed to a value that pygame can use.
-        Depending on the scale direction, the float will either be a positive
-        value or a negative value.
-        """
-
-        # Get the calculable animation speed value.
-        scale_speed_float_value = AnimationSpeed.get_sequence_value(
-            initial_value=0.0002,
-            increment_by=0.0002,
-            max_convenient_row=100000,
-            convenient_row_number=scale_start.scale_speed,
-        )
-
-        # Make sure we have a float value, otherwise stop here.
-        if not scale_speed_float_value:
-            return
-
-        # Use the new float value instead of the convenience value.
-        scale_start = scale_start._replace(scale_speed=scale_speed_float_value)
 
         # Set the scale properties of the sprite.
         sprite.scale_properties = scale_start
@@ -6290,8 +6262,11 @@ class WaitForAnimationHandler:
 
                 # Fading in or out and haven't reached the fade destination?
                 # Consider that as still animating.
-                if WaitForAnimationHandler.is_fading_extended_check(
-                    sprite_object=sprite_object
+                if (
+                    animation_type == sd.SpriteAnimationType.FADE
+                    and WaitForAnimationHandler.is_fading_extended_check(
+                        sprite_object=sprite_object
+                    )
                 ):
                     return True
 

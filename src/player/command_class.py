@@ -542,7 +542,7 @@ class FadeStart(NamedTuple):
 
 class ScaleStart(NamedTuple):
     sprite_name: str
-    scale_speed: float
+    scale_duration: float
     scale_until: float
 
 

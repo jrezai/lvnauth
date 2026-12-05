@@ -49,12 +49,6 @@ class FadeType(Enum):
     FADE_REACHED_DESTINATION = auto()
 
 
-class ScaleType(Enum):
-    SCALE_UP = auto()
-    SCALE_DOWN = auto()
-    SCALE_REACHED_DESTINATION = auto()
-
-
 class StartOrStop(Enum):
     START = auto()
     STOP = auto()
@@ -65,6 +59,7 @@ class MovementStops(Enum):
     The side of the rectangle that is going to be checked to see
     if it has reached the destination co-ordinates or not.
     """
+
     RIGHT = auto()
     LEFT = auto()
     TOP = auto()
@@ -135,14 +130,16 @@ def str_to_position_type(position: str):
     :param position: str
     :return: ImagePositionX or ImagePositionY
     """
-    matches = {"start of display": ImagePositionX.START_OF_DISPLAY,
-               "end of display": ImagePositionX.END_OF_DISPLAY,
-               "before start of display": ImagePositionX.BEFORE_START_OF_DISPLAY,
-               "after end of display": ImagePositionX.AFTER_END_OF_DISPLAY,
-               "top of display": ImagePositionY.TOP_OF_DISPLAY,
-               "above top of display": ImagePositionY.ABOVE_TOP_OF_DISPLAY,
-               "bottom of display": ImagePositionY.BOTTOM_OF_DISPLAY,
-               "below bottom of display": ImagePositionY.BELOW_BOTTOM_OF_DISPLAY}
+    matches = {
+        "start of display": ImagePositionX.START_OF_DISPLAY,
+        "end of display": ImagePositionX.END_OF_DISPLAY,
+        "before start of display": ImagePositionX.BEFORE_START_OF_DISPLAY,
+        "after end of display": ImagePositionX.AFTER_END_OF_DISPLAY,
+        "top of display": ImagePositionY.TOP_OF_DISPLAY,
+        "above top of display": ImagePositionY.ABOVE_TOP_OF_DISPLAY,
+        "bottom of display": ImagePositionY.BOTTOM_OF_DISPLAY,
+        "below bottom of display": ImagePositionY.BELOW_BOTTOM_OF_DISPLAY,
+    }
 
     return matches.get(position)
 
@@ -153,10 +150,12 @@ def rect_section_to_type(rect_section: str) -> MovementStops:
     :param rect_section: str such as left, top, right, left
     :return: MovementStops class object.
     """
-    matches = {"left": MovementStops.LEFT,
-               "right": MovementStops.RIGHT,
-               "top": MovementStops.TOP,
-               "bottom": MovementStops.BOTTOM}
+    matches = {
+        "left": MovementStops.LEFT,
+        "right": MovementStops.RIGHT,
+        "top": MovementStops.TOP,
+        "bottom": MovementStops.BOTTOM,
+    }
 
     section = matches.get(rect_section)
 
@@ -293,12 +292,7 @@ class Easing(Enum):
 
 
 class SpriteObject:
-
-    def __init__(self,
-                 name: str,
-                 image: pygame.Surface,
-                 general_alias: str):
-        
+    def __init__(self, name: str, image: pygame.Surface, general_alias: str):
 
         self.name = name
         self.general_alias = general_alias
@@ -392,12 +386,12 @@ class SpriteObject:
         self.fade_properties: cc.FadeStart | None
         self.fade_properties = None
 
-        # So the animation method knows which direction to scale, up or down.
-        self.scale_type: ScaleType | None
-        self.scale_type = None
-
         self.scale_properties: cc.ScaleStart | None
         self.scale_properties = None
+
+        # Used for time-based scaling animations (duration in seconds).
+        self.scale_start_value: float = 1.0
+        self.scale_elapsed_time: float = 0
 
         # Based on the ScaleCurrentValue class
         # Initialize the sprite to a scale of 1.0, which means regular size.
@@ -558,42 +552,39 @@ class SpriteObject:
         """
         self.is_scaling = False
 
-        # Reset the scale animation direction.
-        self.scale_type = None
+        # Reset the elapsed time.
+        self.scale_elapsed_time = 0
 
     def start_scaling(self):
         """
         Set the flag to indicate that scaling animations should occur
         for this sprite.
 
-        Also, determine whether the sprite showed me scale Up or scaled Down.
+        Also, determine whether the sprite should scale Up or scale Down.
         We do this by comparing where the scale is now (scale_current_value),
         to where it needs to be (scale_until).
 
         Return: None
         """
 
-        # Make sure scale_until is initialized
-        if self.scale_properties is None or not self.scale_properties.scale_until:
+        # Make sure scale_until is initialized (0 is valid).
+        if self.scale_properties is None or self.scale_properties.scale_until is None:
             return
 
-        if (
-            self.scale_properties.scale_until
-            > self.scale_current_value.scale_current_value
-        ):
-            self.scale_type = ScaleType.SCALE_UP
+        current_scale = (
+            self.scale_current_value.scale_current_value
+            if self.scale_current_value is not None
+            else 1.0
+        )
 
-        elif (
-            self.scale_properties.scale_until
-            < self.scale_current_value.scale_current_value
-        ):
-            self.scale_type = ScaleType.SCALE_DOWN
-
-        else:
+        if self.scale_properties.scale_until == current_scale:
             # The scale_until value is the same as the current scale value.
             # No scaling animation is required, so don't continue.
-            self.scale_type = None
             return
+
+        # Initialize elapsed time and record the starting scale value.
+        self.scale_elapsed_time = 0
+        self.scale_start_value = current_scale
 
         self.is_scaling = True
 
@@ -1255,116 +1246,63 @@ class SpriteObject:
 
     def _animate_scaling(self):
         """
-        Scale the sprite (if required).
+        Animate the sprite's scale from its starting scale value to its
+        target scale value, based on the elapsed time and scale duration
+        (in seconds).
 
         Return: None
         """
 
-        ## Did the scale value change without an animation?
-        ## If so, scale the sprite and return the new rect.
-        # if self.sudden_scale_change:
-        # self.sudden_scale_change = False
-        # return self._scale_or_rotate_sprite()
-
-        # Make sure the object that holds the scale speed, etc, is initialized.
-        if not self.scale_properties:
+        # Make sure the sprite is scaling and has valid scale properties set.
+        if not self.is_scaling or not self.scale_properties:
             return
 
-        # Not scaling the sprite or no scale speed set
-        # or no scale_until set or no scale type (direction)? Return.
-        elif not all(
-            (
-                self.is_scaling,
-                self.scale_properties.scale_speed,
-                self.scale_properties.scale_until,
-                self.scale_type,
-            )
+        # We must have a scale_until target value. Zero is valid,
+        # which is why we specifically check for None here.
+        if (
+            self.scale_properties.scale_until is None
+            or self.scale_current_value is None
         ):
             return
 
-        # Are we scaling up or scaling down?
-        # We need to know so we can determine when to stop the scaling.
-        if self.scale_type == ScaleType.SCALE_UP:
-            # Has the sprite reached the destination scale while
-            # scaling up?
-            if (
-                self.scale_current_value.scale_current_value
-                >= self.scale_properties.scale_until
-            ):
-                self.scale_type = ScaleType.SCALE_REACHED_DESTINATION
+        # Don't allow a target scale below zero.
+        target_scale = max(0.0, self.scale_properties.scale_until)
 
-        elif self.scale_type == ScaleType.SCALE_DOWN:
-            # Has the sprite reached the destination scale while
-            # scaling down?
-            if (
-                self.scale_current_value.scale_current_value
-                <= self.scale_properties.scale_until
-            ):
-                # The sprite has reached the destination scale.
-                self.scale_type = ScaleType.SCALE_REACHED_DESTINATION
+        # Update the elapsed time for the scaling animation.
+        self.scale_elapsed_time += AnimationSpeed.delta
 
-        # Initialize
-        reached_destination_scale = False
+        # Calculate the normalized time (t) clamped between 0 and 1.
+        # A duration of 0 completes immediately.
+        t = (
+            min(
+                1.0,
+                self.scale_elapsed_time / self.scale_properties.scale_duration,
+            )
+            if self.scale_properties.scale_duration
+            and self.scale_properties.scale_duration > 0
+            else 1.0
+        )
 
-        # Has the sprite reached the destination scale value?
-        if self.scale_type in (ScaleType.SCALE_UP, ScaleType.SCALE_REACHED_DESTINATION):
-            # We either need to keep scaling-up or we've already reached
-            # the final scale-up or scale-down and we need to use this block
-            # to stop the scale effect.
+        # Interpolate scale from start value to target value.
+        new_scale_value = (
+            self.scale_start_value + (target_scale - self.scale_start_value) * t
+        )
 
-            if (
-                self.scale_current_value.scale_current_value
-                >= self.scale_properties.scale_until
-            ):
-                # Stop the scaling
-                self.stop_scaling()
-                reached_destination_scale = True
-            else:
-                # Increment scaling
-                new_scale_value = (
-                    self.scale_current_value.scale_current_value
-                    + self.scale_properties.scale_speed * AnimationSpeed.delta
-                )
+        if new_scale_value < 0:
+            new_scale_value = 0.0
 
-                if new_scale_value >= self.scale_properties.scale_until:
-                    new_scale_value = self.scale_properties.scale_until
+        self.scale_current_value = self.scale_current_value._replace(
+            scale_current_value=new_scale_value
+        )
 
-                self.scale_current_value = self.scale_current_value._replace(
-                    scale_current_value=new_scale_value
-                )
+        # Check if the scale animation is complete.
+        if t >= 1.0:
+            # Snap exactly to the target scale value.
+            self.scale_current_value = self.scale_current_value._replace(
+                scale_current_value=target_scale
+            )
 
-        elif self.scale_type == ScaleType.SCALE_DOWN:
-            if (
-                self.scale_current_value.scale_current_value
-                <= self.scale_properties.scale_until
-            ):
-                # Stop the scaling
-                self.stop_scaling()
-                reached_destination_scale = True
-            else:
-                # A positive value will scale up the sprite.
-                # A negative value(such as -0.00050) will scale down a
-                # sprite.
-                scale_down_float = -abs(self.scale_properties.scale_speed)
-
-                # Decrease scaling
-                new_scale_value = (
-                    self.scale_current_value.scale_current_value
-                    + scale_down_float * AnimationSpeed.delta
-                )
-
-                if new_scale_value <= 0:
-                    new_scale_value = 0
-
-                self.scale_current_value = self.scale_current_value._replace(
-                    scale_current_value=new_scale_value
-                )
-
-        # Have we reached a destination scaling which caused the scaling
-        # to stop?
-        if reached_destination_scale:
-            # Yes, the scaling has now stopped because we've reached a
-            # specific scaling value.
+            self.stop_scaling()
 
             # Should we run a specific script now that the scaling animation
             # has stopped for this sprite?
@@ -1380,12 +1318,7 @@ class SpriteObject:
                     self.scale_stop_run_script
                 )
 
-                # Clear the variable that holds information about which
-                # script we need to run because we're about to load that
-                # specified script below.
-                # If we don't clear this variable, it will run the
-                # specified script again once the sprite stops scaling
-                # next time.
+                # Clear the variable so it doesn't run again on future scales.
                 self.scale_stop_run_script = None
 
                 # Run the script that is supposed to run now that this
@@ -1393,20 +1326,6 @@ class SpriteObject:
                 Passer.active_story.reader.spawn_new_background_reader(
                     reusable_script_name=reusable_script_name, arguments=arguments
                 )
-
-            return
-
-        ## Skipping the animation in this frame due to a delay?
-        ## Don't apply the current value of the animation effect
-        ## if it's the *only* active animation.
-        # if skip_scale:
-        # if self._is_only_active_animation(animation_type=SpriteAnimationType.SCALE):
-        ## Don't apply this animation in this frame,
-        ## because it's the only animation and it's currently
-        ## on a delayed pause.
-        # return
-
-        ## rect = self._scale_or_rotate_sprite()
 
     def _scale_or_rotate_sprite(self):
         """
@@ -1618,7 +1537,7 @@ class SpriteObject:
         # Animating a scale?
         reapply_scale = (
             self.scale_current_value is not None
-            and self.scale_current_value.scale_current_value
+            and self.scale_current_value.scale_current_value is not None
         ) or self.is_scaling
 
         # Scale check #2 - continued challenge

@@ -745,10 +745,8 @@ class WizardWindow:
                                   sub_display_text="character_start_scaling",
                                   command_name="character_start_scaling",
                                   purpose_line="Starts a character sprite scaling animation.\n\n"
-                                  "Note: the character sprite must already be visible.", 
-                                  scale_speed_from=1,
-                                  scale_speed_to=100000,
-                                  scale_speed_default=1000,                                      
+                                  "Note: the character sprite must already be visible.",
+                                  default_duration=1,
                                   group_name=GroupName.SCALE)
 
         page_character_stop_scaling =\
@@ -1292,9 +1290,7 @@ class WizardWindow:
             command_name="dialogue_sprite_start_scaling",
             purpose_line="Starts an dialogue sprite scaling animation.\n\n"
             "Note: the dialogue sprite must already be visible.",
-            scale_speed_from=1,
-            scale_speed_to=100000,
-            scale_speed_default=1000,
+            default_duration=1,
             group_name=GroupName.SCALE,
         )
 
@@ -1723,9 +1719,7 @@ class WizardWindow:
             command_name="object_start_scaling",
             purpose_line="Starts an object sprite scaling animation.\n\n"
             "Note: the object sprite must already be visible.",
-            scale_speed_from=1,
-            scale_speed_to=100000,
-            scale_speed_default=1000,
+            default_duration=1,
             group_name=GroupName.SCALE,
         )
 
@@ -12699,10 +12693,8 @@ class ScaleStartFrame:
         self.v_alias: tk.IntVar
         self.v_alias = builder.get_variable("v_alias")
 
-        self.v_speed: tk.IntVar
-        self.v_speed = builder.get_variable("v_speed")
-        self.scale_speed = builder.get_object("scale_speed")
-        self.lbl_scale_speed = builder.get_object("lbl_scale_speed")
+        self.v_duration: tk.DoubleVar
+        self.v_duration = builder.get_variable("v_duration")
 
         self.v_scale_until: tk.DoubleVar
         self.v_scale_until = builder.get_variable("v_scale_until")
@@ -12740,27 +12732,10 @@ class ScaleStartWizard(WizardListing):
         self.frame_content = ttk.Frame(self.parent_frame)
         self.scale_start_frame = ScaleStartFrame(self.frame_content)
 
-        # Scale range for the scale speed
-        self.scale_speed_from = self.kwargs.get("scale_speed_from")
-        self.scale_speed_to = self.kwargs.get("scale_speed_to")
-
-        # Get the default fade speed
-        self.scale_speed_default = self.kwargs.get("scale_speed_default")
-
-        self.scale_start_frame.scale_speed.scale.configure(
-            from_=self.scale_speed_from, to=self.scale_speed_to
-        )
-
-        self.scale_start_frame.v_speed.set(self.scale_speed_to)
-
-        # Show the speed range in the Speed section label widget.
-        scale_speed_title = (
-            f"Scale speed ({self.scale_speed_from} to {self.scale_speed_to}):"
-        )
-
-        self.scale_start_frame.lbl_scale_speed.configure(text=scale_speed_title)
-
-        self.scale_start_frame.v_speed.set(self.scale_speed_default)
+        # Default duration (seconds)
+        self.default_duration: float
+        self.default_duration = self.kwargs.get("default_duration", 1)
+        self.scale_start_frame.v_duration.set(self.default_duration)
 
         alias_title = self.scale_start_frame.v_alias_title.get()
         alias_title = f"{self.get_purpose_name(title_casing=True)} alias:"
@@ -12778,26 +12753,22 @@ class ScaleStartWizard(WizardListing):
             return
 
         match command_class_object:
-            case cc.ScaleStart(sprite_name, scale_speed, scale_until):
+            case cc.ScaleStart(sprite_name, scale_duration, scale_until):
                 # Alias
                 self.scale_start_frame.v_alias.set(sprite_name)
 
-                # Speed
+                # Duration (seconds)
                 try:
-                    # Try to convert the speed to an int (from a string).
-                    scale_speed = int(scale_speed)
+                    scale_duration = float(scale_duration)
+                    scale_duration = min(3600, max(0, scale_duration))
+                    if scale_duration.is_integer():
+                        scale_duration = int(scale_duration)
 
-                    # Animation speed
-                    scale_speed = min(
-                        self.scale_speed_to, max(self.scale_speed_from, scale_speed)
-                    )
-
-                except ValueError:
-                    # Default to 100
-                    scale_speed = 100
+                except (TypeError, ValueError):
+                    scale_duration = self.default_duration
 
                 finally:
-                    self.scale_start_frame.v_speed.set(scale_speed)
+                    self.scale_start_frame.v_duration.set(scale_duration)
 
                 # Scale until
 
@@ -12832,14 +12803,28 @@ class ScaleStartWizard(WizardListing):
 
         alias = self.scale_start_frame.v_alias.get().strip()
 
-        # Scale speed
+        # Scale duration (seconds)
         try:
-            speed = self.scale_start_frame.v_speed.get()
+            duration = self.scale_start_frame.v_duration.get()
+
+            # If the duration value is a float but can be evaluated
+            # as an int, use an int to avoid numbers like 1.0 (better to have 1).
+            if isinstance(duration, float) and duration.is_integer():
+                duration = int(duration)
+
         except tk.TclError:
             messagebox.showerror(
                 parent=self.frame_content.winfo_toplevel(),
-                title="Animation Speed",
-                message=f"The speed is expected to be a number between {self.scale_speed_from} and {self.scale_speed_to}.",
+                title="Duration",
+                message="Duration is expected to be a number.",
+            )
+            return
+
+        if duration < 0 or duration > 3600:
+            messagebox.showerror(
+                parent=self.frame_content.winfo_toplevel(),
+                title="Duration",
+                message="The duration has to be from 0 seconds to 3600 seconds.",
             )
             return
 
@@ -12872,12 +12857,6 @@ class ScaleStartWizard(WizardListing):
             self.scale_start_frame.entry_alias.focus()
             return
 
-        # Set speed limits (the minimum and maximum)
-        if speed > self.scale_speed_to:
-            speed = self.scale_speed_to
-        elif speed < self.scale_speed_from:
-            speed = self.scale_speed_from
-
         # Set scale_until limits (0 to 100)
         if scale_until > 100:
             scale_until = 100
@@ -12886,7 +12865,7 @@ class ScaleStartWizard(WizardListing):
 
         user_input = {
             "SpriteAlias": alias,
-            "ScaleSpeed": speed,
+            "ScaleDuration": duration,
             "ScaleUntil": scale_until,
         }
 
@@ -12904,10 +12883,10 @@ class ScaleStartWizard(WizardListing):
             return
 
         sprite_alias = user_inputs.get("SpriteAlias")
-        speed = user_inputs.get("ScaleSpeed")
+        duration = user_inputs.get("ScaleDuration")
         scale_until = user_inputs.get("ScaleUntil")
 
-        command_line = f"<{self.command_name}: {sprite_alias}, {speed}, {scale_until}>"
+        command_line = f"<{self.command_name}: {sprite_alias}, {duration}, {scale_until}>"
 
         return command_line
 

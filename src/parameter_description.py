@@ -128,7 +128,7 @@ class ParameterDescription:
             "character_scale_current_value": ("Alias", "Scale value"),
             "character_start_scaling": (
                 "Alias",
-                "Scale speed (1 to 100000)",
+                "Duration (seconds)",
                 "Stop at scale value",
             ),
             "character_stop_scaling": ("Alias",),
@@ -242,7 +242,7 @@ class ParameterDescription:
             "dialogue_sprite_scale_current_value": ("Alias", "Scale value"),
             "dialogue_sprite_start_scaling": (
                 "Alias",
-                "Scale speed (1 to 100000)",
+                "Duration (seconds)",
                 "Stop at scale value",
             ),
             "dialogue_sprite_stop_scaling": ("Alias",),
@@ -332,7 +332,7 @@ class ParameterDescription:
             "object_scale_current_value": ("Alias", "Scale value"),
             "object_start_scaling": (
                 "Alias",
-                "Scale speed (1 to 100000)",
+                "Duration (seconds)",
                 "Stop at scale value",
             ),
             "object_stop_scaling": ("Alias",),
