@@ -103,7 +103,7 @@ class ParameterDescription:
             "character_fade_current_value": ("Alias", "Opacity (0 to 255)"),
             "character_start_fading": (
                 "Alias",
-                "Fade speed (1 to 15000)",
+                "Duration (seconds)",
                 "Stop at opacity (0 to 255)",
             ),
             "character_stop_fading": ("Alias",),
@@ -217,7 +217,7 @@ class ParameterDescription:
             "dialogue_sprite_fade_current_value": ("Alias", "Opacity (0 to 255)"),
             "dialogue_sprite_start_fading": (
                 "Alias",
-                "Fade speed (1 to 15000)",
+                "Duration (seconds)",
                 "Stop at opacity (0 to 255)",
             ),
             "dialogue_sprite_stop_fading": ("Alias",),
@@ -307,7 +307,7 @@ class ParameterDescription:
             "object_fade_current_value": ("Alias", "Opacity (0 to 255)"),
             "object_start_fading": (
                 "Alias",
-                "Fade speed (1 to 15000)",
+                "Duration (seconds)",
                 "Stop at opacity (0 to 255)",
             ),
             "object_stop_fading": ("Alias",),

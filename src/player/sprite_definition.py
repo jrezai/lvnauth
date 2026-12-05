@@ -378,20 +378,25 @@ class SpriteObject:
         """
         # Will be based on the FadeCurrentValue class
         self.current_fade_value = None
+
         # For time-accuracy with delta calculations for each frame.
         self.calculated_fade_value: float = 0
+
+        # Used for time-based fading animations (duration in seconds).
+        self.fade_start_value: int = 0
+        self.fade_elapsed_time: float = 0
 
         # Will be based on the FadeStopRunScript class
         self.fade_stop_run_script = None
 
-        self.fade_properties: cc.FadeStart
+        self.fade_properties: cc.FadeStart | None
         self.fade_properties = None
 
         # So the animation method knows which direction to scale, up or down.
-        self.scale_type: ScaleType
+        self.scale_type: ScaleType | None
         self.scale_type = None
 
-        self.scale_properties: cc.ScaleStart
+        self.scale_properties: cc.ScaleStart | None
         self.scale_properties = None
 
         # Based on the ScaleCurrentValue class
@@ -487,6 +492,14 @@ class SpriteObject:
         if self.fade_properties.fade_until is None:
             return
 
+        # Initialize elapsed time and record the starting opacity.
+        self.fade_elapsed_time = 0
+        self.fade_start_value = (
+            self.current_fade_value.current_fade_value
+            if self.current_fade_value is not None
+            else 255
+        )
+
         self.is_fading = True
 
     def stop_fading(self):
@@ -497,8 +510,9 @@ class SpriteObject:
         self.is_fading = False
 
         # Now that the fading animation has stopped, we no longer need
-        # the float fade value, so reset it for the next fading animation.
+        # the float fade value or elapsed time, so reset them for the next fading animation.
         self.calculated_fade_value = 0
+        self.fade_elapsed_time = 0
 
     def start_moving(self):
         """
@@ -1670,152 +1684,72 @@ class SpriteObject:
 
     def _animate_fading(self):
         """
-        Fade the sprite (if required), but only if we know how far
-        to fade the sprite.
+        Animate the sprite's opacity from its starting fade value to its
+        target fade value, based on the elapsed time and fade duration
+        (in seconds).
+
         Return: None
         """
 
-        ## Did a sudden fade value change occur without an animation? (direct command)
-        ## Then fade the sprite and return.
-        # if self.sudden_fade_change:
-        # self.sudden_fade_change = False
-        # self._fade_sprite()
-        # return
-
-        # Not fading the sprite? Return.
-        if not self.is_fading:
+        # Make sure the sprite is fading and has valid fade properties set.
+        if not self.is_fading or not self.fade_properties:
             return
 
-        ## If there is no fade_until value, but the fade
-        ## value is not fully opaque, then apply the fade,
-        ## even though we're not fading to a fade-destination.
-        # if not self.fade_until and self.current_fade_value is not None:
-        # if self.current_fade_value.current_fade_value < 255:
-        # self._fade_sprite()
-        # return
-
-        # At this point, we need a fade speed.
-        # If that hasn't been decided (fade_speed), return
-        if not self.fade_properties.fade_speed:
+        # We must have a fade_until target opacity. Zero is valid,
+        # which is why we specifically check for None here.
+        if self.fade_properties.fade_until is None or self.current_fade_value is None:
             return
 
-        # We must also have a fade_until, otherwise we won't know whether
-        # to fade in or fade out. Zero is a valid fade_until value, which is
-        # why we specifically check for None here.
-        elif self.fade_properties.fade_until is None:
-            return
+        # Clamp between 0 and 255
+        target_fade = max(0, min(255, self.fade_properties.fade_until))
 
-        # Are we fading-in or fading-out? We need to know so that we can
-        # determine when to stop the fade.
-        if self.current_fade_value.current_fade_value < self.fade_properties.fade_until:
-            fade_type = FadeType.FADE_IN
+        # Update the elapsed time for the fading animation.
+        self.fade_elapsed_time += AnimationSpeed.delta
 
-        elif (
-            self.current_fade_value.current_fade_value > self.fade_properties.fade_until
-        ):
-            fade_type = FadeType.FADE_OUT
+        # Calculate the normalized time (t) clamped between 0 and 1.
+        # A duration of 0 completes immediately.
+        t = (
+            min(
+                1.0,
+                self.fade_elapsed_time / self.fade_properties.fade_duration,
+            )
+            if self.fade_properties.fade_duration
+            and self.fade_properties.fade_duration > 0
+            else 1.0
+        )
 
-        else:
-            # The fade value has reached its fade_until value.
-            fade_type = FadeType.FADE_REACHED_DESTINATION
+        # Interpolate opacity from start value to target value.
+        self.calculated_fade_value = (
+            self.fade_start_value + (target_fade - self.fade_start_value) * t
+        )
 
-        # Initialize
-        reached_destination_fade = False
+        # Convert to a clamped int because pygame uses integer alpha values (0-255).
+        new_fade_value = max(0, min(255, int(round(self.calculated_fade_value))))
 
-        # Has the sprite reached the destination fade value?
-        if fade_type in (FadeType.FADE_IN, FadeType.FADE_REACHED_DESTINATION):
-            # We either need to keep fading-in or we've already reached
-            # the final fade-in or fade-out and we need to use this block
-            # to stop the fade effect.
-            if (
-                self.current_fade_value.current_fade_value
-                >= self.fade_properties.fade_until
-            ):
-                # We've reached the destination fade value, so stop fading.
-                self.stop_fading()
+        self.current_fade_value = self.current_fade_value._replace(
+            current_fade_value=new_fade_value
+        )
 
-                reached_destination_fade = True
-            else:
-                # Increment fade
+        # Check if the fade animation is complete.
+        if t >= 1.0:
+            # Snap exactly to the target fade value.
+            self.current_fade_value = self.current_fade_value._replace(
+                current_fade_value=target_fade
+            )
 
-                # Calculate the change in fade value that occurred in the
-                # time delta
-                fade_change_this_frame = (
-                    self.fade_properties.fade_speed * AnimationSpeed.delta
-                )
+            self.stop_fading()
 
-                # Add this change from the current fade value to get
-                # the new fade value
-                self.calculated_fade_value += fade_change_this_frame
-
-                # Don't allow the calculated fade value to go beyond
-                # the maximum fade value.
-                max_fade = min(255, self.fade_properties.fade_until)
-                if self.calculated_fade_value > max_fade:
-                    self.calculated_fade_value = max_fade
-
-                # Convert the float fade value to an int, because
-                # pygame uses the int value to set the opacity, not a float.
-                new_fade_value = int(self.calculated_fade_value)
-
-                # Set what the new int fade value should be so that it gets
-                # applied to the sprite later on.
-                self.current_fade_value = self.current_fade_value._replace(
-                    current_fade_value=new_fade_value
-                )
-
-        elif fade_type == FadeType.FADE_OUT:
-            if (
-                self.current_fade_value.current_fade_value
-                <= self.fade_properties.fade_until
-            ):
-                # We've reached the destination fade out value.
-                # Set a flag so we can check if a reusable script needs to run
-                reached_destination_fade = True
-
-                # The sprite has reached its fade-value destination,
-                # so stop the fade-out animation.
-                self.stop_fading()
-
-            else:
-                # Decrease fade
-
-                # Calculate the change in fade value that occurred in the
-                # time delta
-                fade_change_this_frame = (
-                    self.fade_properties.fade_speed * AnimationSpeed.delta
-                )
-
-                # Subtract this change from the current fade value to get
-                # the new fade value
-                self.calculated_fade_value -= fade_change_this_frame
-
-                # Don't allow the calculated fade value to go below the
-                # minimum fade value.
-                minimum_fade = max(0, self.fade_properties.fade_until)
-                if self.calculated_fade_value < minimum_fade:
-                    self.calculated_fade_value = minimum_fade
-
-                # Convert the float fade value to an int, because
-                # pygame uses the int value to set the opacity, not a float.
-                new_fade_value = int(self.calculated_fade_value)
-
-                # Set what the new int fade value should be so that it gets
-                # applied to the sprite later on.
-                self.current_fade_value = self.current_fade_value._replace(
-                    current_fade_value=new_fade_value
-                )
-
-        # Have we reached a destination fade which caused the fade to stop?
-        if reached_destination_fade:
-            # Yes, the fade has now stopped because we've reached a specific fade value.
-
-            # Reset the fade_until value
+            # Reset the fade_until value.
             self.fade_properties = self.fade_properties._replace(fade_until=None)
 
-            # If the fade value is at 255 (full opacity), treat it as having
-            # no fade at all.
+            # If the fade value is at 255 (full opacity), apply it if needed
+            # and then treat it as having no fade at all.
             if self.current_fade_value.current_fade_value == 255:
+                if (
+                    self.applied_fade_value is not None
+                    and self.applied_fade_value != 255
+                ):
+                    self._fade_sprite()
                 self.current_fade_value = None
 
             # Should we run a specific script now that the fade animation
@@ -1832,26 +1766,14 @@ class SpriteObject:
                     self.fade_stop_run_script
                 )
 
-                # Clear the variable that holds information about which
-                # script we need to run because we're about to load that
-                # specified script below.
-                # If we don't clear this variable, it will run the
-                # specified script again once the sprite stops fading
-                # next time.
+                # Clear the variable so it doesn't run again on future fades.
                 self.fade_stop_run_script = None
 
-                # Run the script that is supposed to run,
-                # now that this sprite has stopped fading.
+                # Run the script that is supposed to run now that this
+                # sprite has stopped fading.
                 Passer.active_story.reader.spawn_new_background_reader(
                     reusable_script_name=reusable_script_name, arguments=arguments
                 )
-
-            # Apply the fade effect one last time for the destination fade amount
-            # that we're in. Without this, the destination fade amount
-            # won't get blitted.
-            # self._fade_sprite()
-
-            return
 
     def _tint_sprite(self, skip_copy_original_image: bool = False):
         """

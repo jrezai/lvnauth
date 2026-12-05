@@ -3225,16 +3225,13 @@ class StoryReader:
     def _sprite_fade_start(self, sprite_type: file_reader.ContentType, arguments):
         """
         Set the flag for the sprite object
-        to indicate that fading animations should start or stop.
+        to indicate that fading animations should start.
 
         Arguments:
          - sprite_type: so we can know which dictionary to get the sprite from.
 
          - arguments: a str with the arguments to start a fade, such as
-         the sprite alias, fade speed, fade stop at.
-
-         - start_or_stop: whether we should start the animation
-        or stop the animation.
+         the sprite alias, fade duration (seconds), fade stop at.
 
         Return: None
         """
@@ -3256,33 +3253,15 @@ class StoryReader:
         if not sprite:
             return
 
-        # Convert the user-provided convenient speed value
-        # from fade_speed.fade_speed to a float that pygame can use.
-        # Depending on the fade direction, the float will either be a positive
-        # float or a negative float.
-        fade_float_value = AnimationSpeed.get_sequence_value(
-            initial_value=0.1,
-            increment_by=0.1,
-            max_convenient_row=15000,
-            convenient_row_number=fade_start.fade_speed,
-        )
-
-        # Make sure we have a float value, otherwise stop here.
-        if not fade_float_value:
-            return
-
-        # Use the new float value instead of the convenience value.
-        fade_start = fade_start._replace(fade_speed=fade_float_value)
+        # Clamp negative durations to 0 (instant fade).
+        if fade_start.fade_duration < 0:
+            fade_start = fade_start._replace(fade_duration=0.0)
 
         # Initialize the FadeCurrentValue object, we need to have
         # it for the animation to work.
         if sprite.current_fade_value is None:
             # Since there is no current fade value for this sprite,
-            # set it to either fully opaque or fully transparent
-            # depending on the fade direction.
-
-            # Without this, the user has to explicitly use <..fade_current_value:>
-            # before fading a sprite.
+            # default to fully opaque (255).
             initial_fade_value = 255
 
             sprite.current_fade_value = cc.FadeCurrentValue(
@@ -3294,10 +3273,10 @@ class StoryReader:
             initial_fade_value = sprite.current_fade_value.current_fade_value
 
         # Record the float fade value because we'll use this for
-        # time-accurate delta fade calculations in each frame.
+        # time-accurate fade interpolation in each frame.
         sprite.calculated_fade_value = float(initial_fade_value)
 
-        # Set the fade speed / fade until properties.
+        # Set the fade duration / fade until properties.
         sprite.fade_properties = fade_start
 
         # Set the flag to start the fade animation.

@@ -627,21 +627,19 @@ class WizardWindow:
                                       amount_name="opacity level",
                                       group_name=GroupName.FADE)
 
-
-        page_character_start_fading =\
-            CharacterStartFading(parent_frame=self.frame_contents_outer,
-                                 header_label=self.lbl_header,
-                                 purpose_label=self.lbl_purpose,
-                                 treeview_commands=self.treeview_commands,
-                                 parent_display_text="Character",
-                                 sub_display_text="character_start_fading",
-                                 command_name="character_start_fading",
-                                 purpose_line="Starts a character sprite fading animation.\n"
-                                 "Note: the character sprite must already be visible.",
-                                 scale_speed_from=1,
-                                 scale_speed_to=15000,
-                                 scale_speed_default=1000,                               
-                                 group_name=GroupName.FADE)
+        page_character_start_fading = CharacterStartFading(
+            parent_frame=self.frame_contents_outer,
+            header_label=self.lbl_header,
+            purpose_label=self.lbl_purpose,
+            treeview_commands=self.treeview_commands,
+            parent_display_text="Character",
+            sub_display_text="character_start_fading",
+            command_name="character_start_fading",
+            purpose_line="Starts a character sprite fading animation.\n"
+            "Note: the character sprite must already be visible.",
+            default_duration=1,
+            group_name=GroupName.FADE,
+        )
 
         page_character_stop_fading =\
             CharacterStopFading(parent_frame=self.frame_contents_outer,
@@ -1180,9 +1178,7 @@ class WizardWindow:
             command_name="dialogue_sprite_start_fading",
             purpose_line="Starts an dialogue sprite fading animation.\n"
             "Note: the dialogue sprite must already be visible.",
-            scale_speed_from=1,
-            scale_speed_to=15000,
-            scale_speed_default=1000,
+            default_duration=1,
             group_name=GroupName.FADE,
         )
 
@@ -1613,9 +1609,7 @@ class WizardWindow:
             command_name="object_start_fading",
             purpose_line="Starts an object sprite fading animation.\n"
             "Note: the object sprite must already be visible.",
-            scale_speed_from=1,
-            scale_speed_to=15000,
-            scale_speed_default=1000,
+            default_duration=1,
             group_name=GroupName.FADE,
         )
 
@@ -7497,10 +7491,8 @@ class FadeStartFrame:
         self.v_alias: tk.IntVar
         self.v_alias = builder.get_variable("v_alias")
 
-        self.v_speed: tk.IntVar
-        self.v_speed = builder.get_variable("v_speed")
-        self.scale_speed = builder.get_object("scale_speed")
-        self.lbl_fade_speed = builder.get_object("lbl_fade_speed")
+        self.v_duration: tk.DoubleVar
+        self.v_duration = builder.get_variable("v_duration")
 
         self.v_fade_until: tk.IntVar
         self.v_fade_until = builder.get_variable("v_fade_until")
@@ -7541,27 +7533,10 @@ class FadeStartWizard(WizardListing):
         self.frame_content = ttk.Frame(self.parent_frame)
         self.fade_start_frame = FadeStartFrame(self.frame_content)
 
-        # Scale range for the fade speed
-        self.scale_speed_from = self.kwargs.get("scale_speed_from")
-        self.scale_speed_to = self.kwargs.get("scale_speed_to")
-
-        # Get the default fade speed
-        self.scale_speed_default = self.kwargs.get("scale_speed_default")
-
-        self.fade_start_frame.scale_speed.scale.configure(
-            from_=self.scale_speed_from, to=self.scale_speed_to
-        )
-
-        self.fade_start_frame.v_speed.set(self.scale_speed_to)
-
-        # Show the speed range in the Speed section label widget.
-        fade_speed_title = (
-            f"Fade speed ({self.scale_speed_from} to {self.scale_speed_to}):"
-        )
-
-        self.fade_start_frame.lbl_fade_speed.configure(text=fade_speed_title)
-
-        self.fade_start_frame.v_speed.set(self.scale_speed_default)
+        # Default duration (seconds)
+        self.default_duration: float
+        self.default_duration = self.kwargs.get("default_duration", 1)
+        self.fade_start_frame.v_duration.set(self.default_duration)
 
         alias_title = self.fade_start_frame.v_alias_title.get()
         alias_title = f"{self.get_purpose_name(title_casing=True)} alias:"
@@ -7569,7 +7544,7 @@ class FadeStartWizard(WizardListing):
 
         self.fade_start_frame.mainframe.pack()
 
-    def _edit_populate(self, command_class_object: cc.RotateStart):
+    def _edit_populate(self, command_class_object: cc.FadeStart):
         """
         Populate the widgets with the arguments for editing.
         """
@@ -7580,26 +7555,22 @@ class FadeStartWizard(WizardListing):
 
         match command_class_object:
             # Do we have a specific side to check?
-            case cc.FadeStart(sprite_name, fade_speed, fade_until):
+            case cc.FadeStart(sprite_name, fade_duration, fade_until):
                 # Alias
                 self.fade_start_frame.v_alias.set(sprite_name)
 
-                # Speed
+                # Duration (seconds)
                 try:
-                    # Try to convert the speed to an int (from a string).
-                    fade_speed = int(fade_speed)
+                    fade_duration = float(fade_duration)
+                    fade_duration = min(3600, max(0, fade_duration))
+                    if fade_duration.is_integer():
+                        fade_duration = int(fade_duration)
 
-                    # Animation speed
-                    fade_speed = min(
-                        self.scale_speed_to, max(self.scale_speed_from, fade_speed)
-                    )
-
-                except ValueError:
-                    # Default to 1
-                    fade_speed = 1
+                except (TypeError, ValueError):
+                    fade_duration = self.default_duration
 
                 finally:
-                    self.fade_start_frame.v_speed.set(fade_speed)
+                    self.fade_start_frame.v_duration.set(fade_duration)
 
                 # Fade until
 
@@ -7628,14 +7599,28 @@ class FadeStartWizard(WizardListing):
 
         alias = self.fade_start_frame.v_alias.get().strip()
 
-        # Fade speed
+        # Fade duration (seconds)
         try:
-            speed = self.fade_start_frame.v_speed.get()
+            duration = self.fade_start_frame.v_duration.get()
+
+            # If the duration value is a float but can be evaluated
+            # as an int, use an int to avoid numbers like 1.0 (better to have 1).
+            if isinstance(duration, float) and duration.is_integer():
+                duration = int(duration)
+
         except tk.TclError:
             messagebox.showerror(
                 parent=self.frame_content.winfo_toplevel(),
-                title="Animation Speed",
-                message=f"The speed is expected to be a number between {self.scale_speed_from} and {self.scale_speed_to}.",
+                title="Duration",
+                message="Duration is expected to be a number.",
+            )
+            return
+
+        if duration < 0 or duration > 3600:
+            messagebox.showerror(
+                parent=self.frame_content.winfo_toplevel(),
+                title="Duration",
+                message="The duration has to be from 0 seconds to 3600 seconds.",
             )
             return
 
@@ -7660,12 +7645,6 @@ class FadeStartWizard(WizardListing):
             self.fade_start_frame.entry_alias.focus()
             return
 
-        # Set speed limits (the minimum and maximum)
-        if speed > self.scale_speed_to:
-            speed = self.scale_speed_to
-        elif speed < self.scale_speed_from:
-            speed = self.scale_speed_from
-
         # Set fade_until limits (0 to 255)
         if fade_until > 255:
             fade_until = 255
@@ -7674,7 +7653,7 @@ class FadeStartWizard(WizardListing):
 
         user_input = {
             "SpriteAlias": alias,
-            "FadeSpeed": speed,
+            "FadeDuration": duration,
             "FadeUntil": fade_until,
         }
 
@@ -7692,10 +7671,12 @@ class FadeStartWizard(WizardListing):
             return
 
         sprite_alias = user_inputs.get("SpriteAlias")
-        speed = user_inputs.get("FadeSpeed")
+        duration = user_inputs.get("FadeDuration")
         fade_until = user_inputs.get("FadeUntil")
 
-        command_line = f"<{self.command_name}: {sprite_alias}, {speed}, {fade_until}>"
+        command_line = (
+            f"<{self.command_name}: {sprite_alias}, {duration}, {fade_until}>"
+        )
 
         return command_line
 

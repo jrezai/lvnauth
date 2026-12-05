@@ -535,7 +535,7 @@ class FadeCurrentValue(NamedTuple):
     
 class FadeStart(NamedTuple):
     sprite_name: str
-    fade_speed: float
+    fade_duration: float
     fade_until: int
 
 
